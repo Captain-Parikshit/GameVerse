@@ -1,3 +1,4 @@
+import AudioControls from "./AudioControls";
 import { useMemo, useState } from "react";
 import { games, type GameCategory, type GameDefinition } from "../games/catalog";
 import LanLobby from "./LanLobby";
@@ -12,7 +13,7 @@ export default function App() {
   
   const filtered=useMemo(()=>games.filter(g=>(filter==="All Games"||g.category===filter)&&(`${g.name} ${g.description}`.toLowerCase().includes(query.toLowerCase()))),[filter,query]);
   const openGame=(g:GameDefinition)=>{setSelected(g);setModal("game");};
-  return <div className="app-shell">
+  return <div className="app-shell"><AudioControls/>
     <header className="topbar"><a className="brand" href="/" aria-label="GameVerse home"><span className="brand-icon">✦</span>GAME<span>VERSE</span></a><nav><a href="#games">Explore Games</a><a href="#how">How It Works</a></nav><div className="top-actions"><span className="online"><i/> PARTY PLATFORM</span><button className="btn ghost" onClick={()=>{setModal("join");}}>Join Room</button></div></header>
     <main>
       <section className="hero"><div className="hero-copy"><p className="eyebrow"><span className="sparkle">✧</span> THE ULTIMATE MINI-GAME UNIVERSE</p><h1>GOOD GAMES.<br/><em>GREAT CHAOS.</em></h1><p className="hero-desc">15 epic mini-games. Your favorite people. Infinite reasons to shout “ONE MORE ROUND!”</p><div className="hero-buttons"><button className="btn primary" onClick={()=>{setModal("create");}}>✦ Create Party Room <span>↗</span></button><button className="btn outline" onClick={()=>{setModal("join");}}>⌁ Join with Code</button></div><div className="hero-note">✧ Free to explore <span>•</span> Up to 12 friends per room <span>•</span> No downloads</div></div><div className="hero-art" aria-hidden="true"><div className="orbit orbit-one"></div><div className="orbit orbit-two"></div><div className="planet">🎮</div><span className="float f1">⚡</span><span className="float f2">💥</span><span className="float f3">🏆</span><span className="float f4">🚀</span><div className="hero-art-label">YOUR NEXT GAME NIGHT<br/><b>STARTS HERE.</b></div></div></section>
