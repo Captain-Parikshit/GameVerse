@@ -1,0 +1,4 @@
+import {it,expect} from "vitest";
+import {io as client} from "socket.io-client";
+import {makeServer} from "./index";
+it("synchronizes two real socket clients",async()=>{const {http,io}=makeServer();await new Promise<void>(r=>http.listen(0,"127.0.0.1",r));const address=http.address() as {port:number};const a=client("http://127.0.0.1:"+address.port),b=client("http://127.0.0.1:"+address.port);try{await Promise.all([a,b].map(s=>new Promise<void>((r,j)=>{s.once("connect",r);s.once("connect_error",j);})));const created=await a.timeout(3000).emitWithAck("room:create",{name:"Host"});expect(created.ok).toBe(true);const state=new Promise<any>(r=>a.once("room:state",r));const joined=await b.timeout(3000).emitWithAck("room:join",{name:"Friend",code:created.data.room.code});expect(joined.ok).toBe(true);expect((await state).players).toHaveLength(2);}finally{a.disconnect();b.disconnect();await new Promise<void>(r=>io.close(()=>r()));}});

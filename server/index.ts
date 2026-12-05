@@ -1,0 +1,31 @@
+import express from "express";
+import {createServer} from "node:http";
+import {networkInterfaces} from "node:os";
+import {resolve} from "node:path";
+import {Server} from "socket.io";
+import {LobbyStore} from "./lobby";
+export function lanAddresses(port:number){return [...new Set(Object.values(networkInterfaces()).flatMap(v=>v??[]).filter(v=>v.family==="IPv4"&&!v.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(v.address)).map(v=>"http://"+v.address+":"+port))];}
+export function makeServer(){
+ const app=express(),http=createServer(app),store=new LobbyStore();
+ const io=new Server(http,{maxHttpBufferSize:8192,allowRequest:(req,cb)=>{const origin=req.headers.origin;try{cb(null,!origin||new URL(origin).host===req.headers.host);}catch{cb(null,false);}}});
+ app.get("/api/lan",(_req,res)=>{const addr=http.address();res.json({addresses:lanAddresses(typeof addr==="object"&&addr?addr.port:3000)});});
+ app.use(express.static(resolve("dist")));
+ const broadcast=(r:Parameters<typeof store.publicState>[0])=>io.to(r.code).emit("room:state",store.publicState(r));
+ io.on("connection",socket=>{
+  let last=0;
+  const handle=(event:string,fn:(data:any)=>unknown)=>socket.on(event,(data,ack)=>{if(typeof ack!=="function")return;try{const now=Date.now();if(now-last<80)throw Error("Please slow down");last=now;ack({ok:true,data:fn(data??{})});}catch(e){ack({ok:false,error:e instanceof Error?e.message:"Request failed"});}});
+  const enter=({r,p}:ReturnType<typeof store.create>)=>{socket.join(r.code);broadcast(r);return {room:store.publicState(r),id:p.id,token:p.token};};
+  handle("room:create",d=>enter(store.create(d.name,socket.id)));
+  handle("room:join",d=>enter(store.join(d.code,d.name,socket.id)));
+  handle("room:resume",d=>enter(store.resume(d.code,d.token,socket.id)));
+  handle("room:ready",d=>{broadcast(store.ready(socket.id,d.ready));});
+  handle("room:select",d=>{broadcast(store.select(socket.id,d.id));});
+  handle("room:leave",()=>{const r=store.leave(socket.id);socket.leave(r.code);broadcast(r);});
+  socket.on("disconnect",()=>{const r=store.disconnect(socket.id);if(r)broadcast(r);});
+ });
+ const timer=setInterval(()=>store.sweep().forEach(broadcast),1000);timer.unref();http.on("close",()=>clearInterval(timer));
+ return {http,io,store};
+}
+if(process.argv[1]&&resolve(process.argv[1])===resolve(import.meta.filename??new URL(import.meta.url).pathname)){
+ const port=Number(process.env.PORT??3000);const {http}=makeServer();http.listen(port,"0.0.0.0",()=>{console.log("GameVerse LAN: http://localhost:"+port);lanAddresses(port).forEach(a=>console.log("Share:",a));});
+}
