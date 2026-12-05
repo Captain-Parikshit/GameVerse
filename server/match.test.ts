@@ -1,0 +1,6 @@
+import {it,expect} from "vitest";import {Match} from "./match";
+const members=[{id:"a",name:"A"},{id:"b",name:"B"}];
+it("moves and clamps authoritative tank input",()=>{const m=new Match("tank-wars",members);const x=m.players[0].x;m.input("a",{x:-100,y:0,fire:false});m.tick();expect(m.players[0].x).toBeLessThan(x);expect(m.players[0].x).toBeGreaterThan(x-10);});
+it("tank shots damage enemies and award score",()=>{const m=new Match("tank-wars",members);Object.assign(m.players[0],{x:100,y:100,dx:1,dy:0});Object.assign(m.players[1],{x:145,y:100,hp:1});m.input("a",{x:0,y:0,fire:true});m.tick();expect(m.players[1].alive).toBe(false);expect(m.winner).toEqual(["a"]);expect(m.players[0].score).toBe(100);});
+it("snake dies at arena boundary",()=>{const m=new Match("neon-snake",members);Object.assign(m.players[0],{x:9,y:100,dx:-1,dy:0});m.tick();expect(m.players[0].alive).toBe(false);});
+it("bombs explode and damage nearby players",()=>{const m=new Match("bomb-arena",members);Object.assign(m.players[0],{x:100,y:100});Object.assign(m.players[1],{x:150,y:100});m.bombs.push({owner:"a",x:150,y:100,ttl:.01});m.players[0].x=20;m.tick();expect(m.players[1].alive).toBe(false);expect(m.winner).toEqual(["a"]);});
