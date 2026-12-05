@@ -1,0 +1,8 @@
+import {supportsPartySize} from "../src/games/catalog";
+export class Tournament {
+ order:string[]; round=0; finished=false; nextAt=0; scores:Record<string,number>; history:{game:string;winners:string[]}[]=[];
+ constructor(public selection:string[],public members:{id:string;name:string}[],public shuffle:boolean,random=Math.random){if(!Array.isArray(selection)||selection.length<2||selection.length>15||new Set(selection).size!==selection.length||selection.some(g=>!supportsPartySize(g,members.length)))throw Error("Choose 2–15 distinct games compatible with your party size");this.order=[...selection];if(shuffle)for(let i=this.order.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[this.order[i],this.order[j]]=[this.order[j],this.order[i]];}this.scores=Object.fromEntries(members.map(p=>[p.id,0]));}
+ record(winners:string[],now=Date.now()){if(this.finished||this.nextAt)return;const valid=[...new Set(winners)].filter(id=>Object.hasOwn(this.scores,id));for(const id of valid)this.scores[id]+=10;this.history.push({game:this.order[this.round],winners:valid});if(this.round===this.order.length-1)this.finished=true;else this.nextAt=now+8000;}
+ advance(now=Date.now()){if(this.finished||!this.nextAt||now<this.nextAt)return false;this.round++;this.nextAt=0;return true;}
+ state(){const leaderboard=this.members.map(p=>({...p,score:this.scores[p.id]})).sort((a,b)=>b.score-a.score);return {order:this.order,round:this.round,finished:this.finished,nextAt:this.nextAt,history:this.history,leaderboard,winners:this.finished?leaderboard.filter(p=>p.score===leaderboard[0].score).map(p=>p.id):[]};}
+}
