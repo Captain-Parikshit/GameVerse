@@ -1,0 +1,1 @@
+import {it,expect} from "vitest";import {adaptiveQuality,fpsFromFrames} from "./performance";it("downgrades without oscillating",()=>{expect(adaptiveQuality(20,"high")).toBe("low");expect(adaptiveQuality(35,"high")).toBe("medium");expect(adaptiveQuality(60,"low")).toBe("low");});it("calculates frame callback rate",()=>expect(fpsFromFrames(120,2000)).toBe(60));
