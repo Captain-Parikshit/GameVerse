@@ -17,6 +17,9 @@ jobs:
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:memory
       - run: npm run test:browser
+      - run: npm audit --json
+        if: always()
+        continue-on-error: true
       - run: npm audit --omit=dev
         if: always()
 
