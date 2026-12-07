@@ -1,3 +1,4 @@
+import {apply,type Delta} from "../src/games/delta";
 import {it,expect} from "vitest";
 import {io as client,type Socket} from "socket.io-client";
 import {makeServer} from "./index";
@@ -10,3 +11,22 @@ it("12 actual clients, capacity, invalid input, host migration and cleanup",()=>
 it("reconnect restores identity and rejects invalid token",()=>fixture(3,async(s,c)=>{const a=await ack(c[0],"room:create",{name:"A"});const code=a.data.room.code;const b=await ack(c[1],"room:join",{code,name:"B"});expect((await ack(c[2],"room:resume",{code,token:"invalid"})).ok).toBe(false);c[1].disconnect();await eventually(()=>s.store.rooms.get(code)?.players[1]?.connected===false);const result=await ack(c[2],"room:resume",{code,token:b.data.token});expect(result.ok).toBe(true);expect(result.data.id).toBe(b.data.id);},5000),10000);
 it("tournament progresses and rematches over sockets",()=>fixture(2,async(s,c)=>{const a=await ack(c[0],"room:create",{name:"A"});const code=a.data.room.code;await ack(c[1],"room:join",{code,name:"B"});await Promise.all(c.map(x=>ack(x,"room:ready",{ready:true})));expect((await ack(c[0],"tournament:start",{games:["tank-wars","bomb-arena"],shuffle:false})).ok).toBe(true);const t=s.tournaments.get(code)!;let m=s.matches.get(code)!;m.finished=true;m.winner=[a.data.id];await eventually(()=>t.nextAt>0);t.nextAt=Date.now()-1;await eventually(()=>t.round===1);m=s.matches.get(code)!;expect(m.game).toBe("bomb-arena");m.finished=true;m.winner=[a.data.id];await eventually(()=>t.finished);expect(t.scores[a.data.id]).toBe(20);expect((await ack(c[0],"tournament:rematch")).ok).toBe(true);expect(s.tournaments.get(code)!.scores[a.data.id]).toBe(0);}),10000);
 it.each(games)("starts $id through real sockets",g=>fixture(g.minPlayers,async(s,c)=>{const a=await ack(c[0],"room:create",{name:"A"});const code=a.data.room.code;await Promise.all(c.slice(1).map((x,i)=>ack(x,"room:join",{code,name:"P"+i})));expect((await ack(c[0],"room:select",{id:g.id})).ok).toBe(true);await Promise.all(c.map(x=>ack(x,"room:ready",{ready:true})));const received=new Promise<any>(r=>c[1].once("match:state",r));expect((await ack(c[0],"match:start")).ok).toBe(true);expect((await received).game).toBe(g.id);expect(JSON.stringify(s.matches.get(code)!.state())).not.toContain("token");}),10000);
+
+it("socket delta recovery after skipped updates and reconnect",()=>fixture(3,async(s,c)=>{
+ const a=await ack(c[0],"room:create",{name:"A"}),code=a.data.room.code;
+ const b=await ack(c[1],"room:join",{code,name:"B"});
+ await ack(c[0],"room:select",{id:"typing-racer"});
+ await Promise.all(c.slice(0,2).map(x=>ack(x,"room:ready",{ready:true})));
+ type State=ReturnType<import("./match").Match["state"]>;
+ let base:{id:number;state:State}|undefined,decoded:State|undefined,skipped=0,accepted=0;
+ c[1].on("match:keyframe",f=>{base=f;});
+ c[1].on("match:delta",(d:Delta<State>)=>{if(skipped++%2===0)return;if(base){const v=apply(base.state,base.id,d);if(v){decoded=v;accepted++;}}});
+ expect((await ack(c[0],"match:start")).ok).toBe(true);
+ await eventually(()=>accepted>=2);expect(decoded!.game).toBe("typing-racer");expect(decoded!.elapsed).toBeGreaterThan(0);
+ c[1].disconnect();await eventually(()=>s.store.rooms.get(code)?.players[1]?.connected===false);
+ let resumedBase:{id:number;state:State}|undefined,resumed:State|undefined;
+ c[2].on("match:keyframe",f=>{resumedBase=f;});
+ c[2].on("match:delta",(d:Delta<State>)=>{if(resumedBase)resumed=apply(resumedBase.state,resumedBase.id,d)??undefined;});
+ const result=await ack(c[2],"room:resume",{code,token:b.data.token});expect(result.ok).toBe(true);expect(result.data.id).toBe(b.data.id);
+ await eventually(()=>!!resumed);expect(resumed!.elapsed).toBeGreaterThanOrEqual(decoded!.elapsed);expect(resumed!.players.map(p=>p.id)).toContain(b.data.id);
+},5000),15000);
