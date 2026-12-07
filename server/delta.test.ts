@@ -1,0 +1,4 @@
+import {it,expect} from "vitest";import {diff,apply} from "../src/games/delta";import {Match} from "./match";
+it("recovers after dropped deltas",()=>{const base={x:1,y:2};diff(base,{x:2,y:2},1);expect(apply(base,1,diff(base,{x:3,y:4},1))).toEqual({x:3,y:4});});
+it("rejects stale baseline after reconnect",()=>{expect(apply({x:4},2,diff({x:1},{x:2},1))).toBeNull();expect(apply({x:4},2,diff({x:4},{x:5},2))).toEqual({x:5});});
+it("measures serialized snapshot savings",()=>{const m=new Match("draw-guess",[{id:"a",name:"A"},{id:"b",name:"B"}]);for(let i=0;i<500;i++)m.draw("a",{x:i,y:1,toX:i+1,toY:2});const base=JSON.parse(JSON.stringify(m.state())) as ReturnType<Match["state"]>;let full=0,compressed=0;for(let i=0;i<10;i++){m.tick(.1);const next=m.state();full+=Buffer.byteLength(JSON.stringify(next));compressed+=Buffer.byteLength(JSON.stringify(i===0?{id:1,state:base}:diff(base,next,1)));}console.log({full,compressed});expect(compressed).toBeLessThan(full);});

@@ -1,3 +1,4 @@
+import {diff} from "../src/games/delta";
 import express from "express";
 import {createServer} from "node:http";
 import {networkInterfaces} from "node:os";
@@ -12,7 +13,7 @@ export function makeServer(options:{grace?:number}={}){
  const io=new Server(http,{maxHttpBufferSize:8192,allowRequest:(req,cb)=>{const origin=req.headers.origin;try{cb(null,!origin||new URL(origin).host===req.headers.host);}catch{cb(null,false);}}});
  app.get("/api/lan",(_req,res)=>{const addr=http.address();res.json({addresses:lanAddresses(typeof addr==="object"&&addr?addr.port:3000)});});
  app.use(express.static(resolve("dist")));
- const tournaments=new Map<string,Tournament>();const matches=new Map<string,Match>();const announced=new WeakSet<Match>();
+ const tournaments=new Map<string,Tournament>();const matches=new Map<string,Match>();const announced=new WeakSet<Match>();const frames=new WeakMap<Match,{id:number;state:ReturnType<Match['state']>}>();
  const broadcast=(r:Parameters<typeof store.publicState>[0])=>io.to(r.code).emit("room:state",store.publicState(r));
  const startRound=(code:string,t:Tournament)=>{const r=store.rooms.get(code)!;const m=new Match(t.order[t.round],t.members);for(const p of m.players)if(!r.players.some(q=>q.id===p.id))m.remove(p.id);matches.set(code,m);io.to(code).emit("tournament:state",t.state());io.to(code).emit("match:state",m.state());const drawer=r.players.find(p=>p.id===m.drawer);if(m.game==="draw-guess"&&drawer?.socketId)io.to(drawer.socketId).emit("match:word",m.word);};
  io.on("connection",socket=>{
@@ -34,7 +35,7 @@ export function makeServer(options:{grace?:number}={}){
   handle("room:leave",()=>{const {r:old,p}=store.find(socket.id);matches.get(old.code)?.remove(p.id);const r=store.leave(socket.id);socket.leave(r.code);broadcast(r);});
   socket.on("disconnect",()=>{try{const {r,p}=store.find(socket.id);matches.get(r.code)?.input(p.id,{x:0,y:0,fire:false});}catch{}const r=store.disconnect(socket.id);if(r)broadcast(r);});
  });
- let tickCount=0;const gameTimer=setInterval(()=>{tickCount++;for(const [code,m] of matches){if(!store.rooms.has(code)){matches.delete(code);tournaments.delete(code);continue;}const t=tournaments.get(code);if(t?.advance()){startRound(code,t);continue;}if(!announced.has(m)){const room=store.rooms.get(code)!;for(const p of m.players)if(!room.players.some(q=>q.id===p.id))m.remove(p.id);m.tick();if(m.finished)io.to(code).emit("match:state",m.state());else if(tickCount%2===0)io.to(code).volatile.emit("match:state",m.state());if(m.finished){announced.add(m);if(t&&!t.finished){t.record(m.winner);io.to(code).emit("tournament:state",t.state());}room.players.forEach(p=>p.ready=false);broadcast(room);}}}},50);gameTimer.unref();http.on("close",()=>clearInterval(gameTimer));
+ let tickCount=0;const gameTimer=setInterval(()=>{tickCount++;for(const [code,m] of matches){if(!store.rooms.has(code)){matches.delete(code);tournaments.delete(code);continue;}const t=tournaments.get(code);if(t?.advance()){startRound(code,t);continue;}if(!announced.has(m)){const room=store.rooms.get(code)!;for(const p of m.players)if(!room.players.some(q=>q.id===p.id))m.remove(p.id);m.tick();if(m.finished)io.to(code).emit("match:state",m.state());else if(tickCount%2===0){const next=m.state();const base=frames.get(m);if(!base||tickCount%20===0){const state=JSON.parse(JSON.stringify(next)) as typeof next;frames.set(m,{id:tickCount,state});io.to(code).emit("match:keyframe",{id:tickCount,state});}else{io.to(code).volatile.emit("match:delta",diff(base.state,next,base.id));}}if(m.finished){announced.add(m);if(t&&!t.finished){t.record(m.winner);io.to(code).emit("tournament:state",t.state());}room.players.forEach(p=>p.ready=false);broadcast(room);}}}},50);gameTimer.unref();http.on("close",()=>clearInterval(gameTimer));
  const timer=setInterval(()=>store.sweep().forEach(broadcast),1000);timer.unref();http.on("close",()=>clearInterval(timer));
  return {http,io,store,matches,tournaments};
 }
